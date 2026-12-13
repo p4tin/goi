@@ -288,7 +288,7 @@ func TestGeminiToolNamesMatchFrontend(t *testing.T) {
 }
 
 func TestGeminiContextCaps(t *testing.T) {
-	root := filepath.FromSlash("/p")
+	root := t.TempDir() // a drive-less path like \p is not absolute on Windows
 	var files []GeminiFile
 	for i := range 12 {
 		files = append(files, GeminiFile{Path: filepath.Join(root, fmt.Sprintf("f%d.go", i)), Timestamp: int64(i)})
