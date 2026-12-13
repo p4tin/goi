@@ -46,6 +46,8 @@ goi/
 │   ├── lint/                # lint issue model (the pack's Linter produces issues)
 │   ├── acp/                 # Agent Client Protocol v1 client + types (no Goi knowledge); acptest/ = scripted fake agent
 │   ├── mcp/                 # MCP server (Streamable HTTP, tools) + stdio bridge (no Goi knowledge)
+│   ├── claudeide/           # Claude Code IDE protocol: ~/.claude/ide lock file + MCP over WebSocket (no Goi knowledge)
+│   ├── geminiide/           # Gemini CLI IDE protocol: $TMPDIR/gemini/ide discovery file + stateful MCP over HTTP/SSE
 │   ├── agent/               # coding agents: catalogue, resolve, npm install, ACP client process, agent terminals
 │   └── rpc/                 # Wails-bound services; App (process) / window (per-window) / session (per-project);
 │                            # shell.go (v3 app + windows), lifecycle.go, dock.go, menu.go
@@ -66,7 +68,9 @@ goi/
 │   │   ├── terminal/        # xterm.js terminal tabs
 │   │   ├── git/             # status, tree colors, gutter, commit panel, diff, branches, stash, log, blame, merge editor
 │   │   ├── lint/            # golangci-lint diagnostics source, lint on save, fixes
-│   │   ├── agent/           # AI Agent window, transcript model, Markdown, IDE tools for agents (ACP fs + MCP), change log
+│   │   ├── agent/           # AI Agent window, transcript model, Markdown, IDE tools for agents (ACP fs + MCP), change log,
+│   │   │                    # AI Agent terminals (built-in + ai.terminalAgents), IDE sides: claudeIde.ts, geminiIde.ts,
+│   │   │                    # agentClients.ts (connected counts)
 │   │   ├── markdown/        # Markdown preview: renderer (@lezer/markdown + GFM), code highlighting, Mermaid, links/images, scroll sync
 │   │   ├── format/          # JSON (hand-written) and YAML (`yaml` library) formatters for Reformat File / format on save
 │   │   ├── palette/         # Search Everywhere (files, symbols, actions, settings), ranking, double-Shift, recent files
@@ -87,11 +91,14 @@ goi/
 4. **Frontend never touches the filesystem or spawns processes.** Everything goes through bindings.
 5. **`frontend/bindings/` is generated.** Wrap it in `frontend/src/lib/` and import the wrappers, not the generated files.
 5a. **Features are installers** in `frontend/src/features.ts`; they extend the editor via `editors.hooks` / `editors.addExtension`, not by editing `editorManager.ts`.
-6. Packages depend downward only: `rpc` → domain packages; `workspace` uses `settings` + `vfs`, `index` uses `vfs`, `gopls` uses `lsp` + `toolbin`, `debugger` uses `dap`, `runconfig` uses `gosyntax`, `lint` uses `toolbin`, `agent` uses `acp` + `process`. Domain packages don't depend on each other unless the design says so.
+6. Packages depend downward only: `rpc` → domain packages; `workspace` uses `settings` + `vfs`, `index` uses `vfs`, `gopls` uses `lsp` + `toolbin`, `debugger` uses `dap`, `runconfig` uses `gosyntax`, `lint` uses `toolbin`, `agent` uses `acp` + `process`, `claudeide` and `geminiide` use `mcp`. Domain packages don't depend on each other unless the design says so.
 
 ## Project-local state
 - Project state lives in the app's project dir: `.goi/` for Goi, `.pyi/` for Pyi (`product.Identity.ProjectDir`).
 - `.goi/settings.toml`: project settings (shareable).
 - `.goi/runConfigurations/*.toml`: shared run configurations (local ones: `<config>/workspaces/<hash>/runConfigurations/`; benchmark history `<config>/workspaces/<hash>/bench.json`).
 - User state: `os.UserConfigDir()/<App>/<major.minor>/` (Goi/0.1, Pyi/0.1; `GOI_HOME` / `PYI_HOME` redirect it) (settings, recent projects, the projects open at last quit (`open-projects.json`), window layouts keyed by workspace hash, the external MCP token `mcp-token`). Agents installed by Goi live in `<config>/tools/agents/<id>`.
-- Caches: `os.UserCacheDir()/Goi/<major.minor>/`.
+- Caches: `os.UserCacheDir()/Goi/<major.minor>/` (agent-terminal MCP configs holding the internal token: `agent-terminals/`, 0600).
+- Claude Code discovery: one `~/.claude/ide/<port>.lock` (or `$CLAUDE_CONFIG_DIR/ide`) per project window while `ai.claudeIde` is on; removed when the project closes.
+- Gemini CLI discovery: one `$TMPDIR/gemini/ide/gemini-ide-server-<Goi pid>-<port>.json` per project window while `ai.geminiIde` is on; removed when the project closes.
+- Agent terminal MCP config files: `<cache>/agent-terminals/w<window>-<agent>-mcp.json` (+ `-gemini-settings.json`), 0600.

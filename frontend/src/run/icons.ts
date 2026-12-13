@@ -39,6 +39,8 @@ export const icons = {
   expandAll: svg('<path d="m4.5 4.5 3.5 3.5 3.5-3.5M4.5 8.5l3.5 3.5 3.5-3.5"/>'),
   collapseAll: svg('<path d="m4.5 7.5 3.5-3.5 3.5 3.5M4.5 11.5l3.5-3.5 3.5 3.5"/>'),
   eye: svg('<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>'),
+  sparkle: svg('<path d="M8 1.5 9.5 6.5 14.5 8 9.5 9.5 8 14.5 6.5 9.5 1.5 8 6.5 6.5z" fill="currentColor" stroke="none"/>'),
+  panelBottom: svg('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 9.5h12"/>'),
   settings: svg('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/>'),
 };
 

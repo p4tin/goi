@@ -13,7 +13,7 @@ import { promptDialog } from '../app/dialog';
 import { project, resolvedTheme, settings } from '../app/state';
 import type { Workbench } from '../app/workbench';
 import { on, openExternal, terminalApi, Topics } from '../lib/api';
-import type { TermExitEvent, TermOutputEvent } from '../lib/api';
+import type { TermExitEvent, TermInfo, TermOutputEvent } from '../lib/api';
 import { commands } from '../lib/commands';
 import { h } from '../lib/dom';
 import { effect, signal } from '../lib/store';
@@ -34,6 +34,8 @@ interface TermTab {
   exited: boolean;
   /** Output received before the xterm was attached. */
   queued: string[];
+  /** Runs an AI agent CLI. */
+  agent: boolean;
 }
 
 const tabs = signal<TermTab[]>([]);
@@ -110,7 +112,24 @@ function locationLinks(term: Terminal, t: () => TermTab | undefined): ILinkProvi
   };
 }
 
-function createTab(info: { id: string; shell: string; cwd: string }, host: { strip: HTMLElement; body: HTMLElement }): TermTab {
+/** Options for a new terminal tab. */
+export interface TerminalOptions {
+  /** Tab label instead of the shell's name (kept when the shell sets a title). */
+  title?: string;
+  /** Typed into the shell once it starts. */
+  command?: string;
+  /** Extra class on the tab (e.g. an agent tab's marker). */
+  tabClass?: string;
+  /** data-* attributes on the tab. */
+  tabData?: Record<string, string>;
+  /** Starts the shell instead of terminalApi.open; may return the command
+   * to type (e.g. an agent CLI set up by the backend). */
+  open?: (cols: number, rows: number) => Promise<TermInfo & { command?: string }>;
+}
+
+const isMacPlatform = (): boolean => navigator.platform.toLowerCase().includes('mac');
+
+function createTab(info: { id: string; shell: string; cwd: string }, host: { strip: HTMLElement; body: HTMLElement }, opts: TerminalOptions = {}): TermTab {
   const fo = fontOptions();
   const term = new Terminal({
     ...fo,
@@ -127,10 +146,11 @@ function createTab(info: { id: string; shell: string; cwd: string }, host: { str
   term.loadAddon(new WebLinksAddon((_e, uri) => openExternal(uri)));
   const el = h('div', { class: 'term-body', dataset: { term: info.id } });
   const shellName = info.shell.split(/[\\/]/).pop()?.replace(/\.exe$/i, '') || 'shell';
-  const label = h('span', { class: 'run-tab-label' }, shellName);
+  const fixedTitle = opts.title ?? '';
+  const label = h('span', { class: 'run-tab-label' }, fixedTitle || shellName);
   const close = iconButton('close', 'Close terminal', () => void closeTab(info.id), 'run-tab-close');
-  const tab = h('div', { class: 'run-tab', role: 'tab', onClick: () => activate(info.id) }, label, close);
-  const t: TermTab = { id: info.id, title: shellName, term, fit, search, el, tab, cwd: info.cwd, exited: false, queued: [] };
+  const tab = h('div', { class: `run-tab${opts.tabClass ? ` ${opts.tabClass}` : ''}`, role: 'tab', dataset: opts.tabData, onClick: () => activate(info.id) }, label, close);
+  const t: TermTab = { id: info.id, title: fixedTitle || shellName, term, fit, search, el, tab, cwd: info.cwd, exited: false, queued: [], agent: !!opts.tabClass?.includes('term-tab-agent') };
   tab.addEventListener('dblclick', async () => {
     const name = await promptDialog('Rename Terminal', t.title);
     if (name) {
@@ -145,7 +165,7 @@ function createTab(info: { id: string; shell: string; cwd: string }, host: { str
     return true;
   });
   term.onTitleChange((title) => {
-    if (title && t.title === shellName) label.textContent = title;
+    if (title && !fixedTitle && t.title === shellName) label.textContent = title;
   });
   term.onData((d) => {
     if (t.exited) {
@@ -156,13 +176,17 @@ function createTab(info: { id: string; shell: string; cwd: string }, host: { str
   });
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown') return true;
-    const mod = navigator.platform.toLowerCase().includes('mac') ? e.metaKey : e.ctrlKey && e.shiftKey;
+    const mac = isMacPlatform();
+    const mod = mac ? e.metaKey : e.ctrlKey && e.shiftKey;
     if (mod && e.code === 'KeyC' && term.hasSelection()) {
-      void navigator.clipboard?.writeText(term.getSelection());
+      void navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
       return false;
     }
     if (mod && e.code === 'KeyV') {
-      void navigator.clipboard?.readText().then((text) => text && term.paste(text));
+      // macOS: Edit › Paste (Cmd-V) sends a paste event that xterm handles.
+      // Reading the clipboard here as well made WebKit show its "Paste"
+      // permission bubble and could paste twice.
+      if (!mac) void navigator.clipboard?.readText().then((text) => text && term.paste(text)).catch(() => {});
       return false;
     }
     if (mod && e.code === 'KeyF') {
@@ -236,22 +260,36 @@ async function closeTab(id: string): Promise<void> {
 
 let hostRef: { strip: HTMLElement; body: HTMLElement } | null = null;
 const pending = new Map<string, string[]>();
+/** Tabs being opened by newTerminal: the panel's first render then doesn't
+ * add a plain shell of its own. */
+let opening = 0;
 
 /** Opens a terminal tab; resolves to its id (null if none opened). */
-export async function newTerminal(wb: Workbench): Promise<string | null> {
+export async function newTerminal(wb: Workbench, opts: TerminalOptions = {}): Promise<string | null> {
   if (!project.peek()) return null;
+  opening++;
+  try {
+    return await openTab(wb, opts);
+  } finally {
+    opening--;
+  }
+}
+
+async function openTab(wb: Workbench, opts: TerminalOptions): Promise<string | null> {
   wb.panels.show('terminal');
   // The panel renders on first show; wait a frame for the host.
   for (let i = 0; i < 10 && !hostRef; i++) await new Promise((r) => requestAnimationFrame(r));
   if (!hostRef) return null;
   try {
-    const info = await terminalApi.open(80, 24);
-    const t = createTab(info, hostRef);
+    const info: TermInfo & { command?: string } = opts.open ? await opts.open(80, 24) : await terminalApi.open(80, 24);
+    const t = createTab(info, hostRef, opts);
     tabs.set([...tabs.peek(), t]);
     t.term.open(t.el);
     for (const d of pending.get(info.id) ?? []) t.term.write(d);
     pending.delete(info.id);
     activate(info.id);
+    const command = info.command || opts.command;
+    if (command) await terminalApi.write(info.id, command + '\r');
     return info.id;
   } catch (err) {
     wb.notifications.push({ id: 'terminal', level: 'error', title: 'Cannot start terminal', body: err instanceof Error ? err.message : String(err) });
@@ -260,16 +298,28 @@ export async function newTerminal(wb: Workbench): Promise<string | null> {
 }
 
 /** Opens a terminal tab and types command into it. */
-export async function runInTerminal(wb: Workbench, command: string): Promise<boolean> {
-  const id = await newTerminal(wb);
-  if (!id) return false;
-  await terminalApi.write(id, command + '\r');
+export async function runInTerminal(wb: Workbench, command: string, title?: string): Promise<boolean> {
+  return !!(await newTerminal(wb, { command, title }));
+}
+
+/** Activates the newest live tab matching pred; false when there is none. */
+export function focusTerminal(wb: Workbench, pred: (t: { title: string; agent: boolean }) => boolean): boolean {
+  const t = [...tabs.peek()].reverse().find((x) => !x.exited && pred(x));
+  if (!t) return false;
+  wb.panels.show('terminal');
+  activate(t.id);
   return true;
+}
+
+/** Extra buttons for the terminal tab strip (beside "+"). */
+const stripButtons: HTMLElement[] = [];
+export function addTerminalButton(el: HTMLElement): void {
+  stripButtons.push(el);
 }
 
 function renderTerminalPanel(wb: Workbench, container: HTMLElement): () => void {
   const add = iconButton('plus', 'New terminal tab', () => void newTerminal(wb), 'term-add');
-  const strip = h('div', { class: 'run-tabs term-tabs', role: 'tablist' }, add);
+  const strip = h('div', { class: 'run-tabs term-tabs', role: 'tablist' }, h('span', { class: 'term-strip-buttons' }, add, ...stripButtons));
   const body = h('div', { class: 'term-bodies' });
   searchInput = h('input', { class: 'input', type: 'search', placeholder: 'Search terminal', spellcheck: false, 'aria-label': 'Search terminal' });
   searchBar = h('div', { class: 'con-search term-search', hidden: true }, searchInput);
@@ -319,7 +369,7 @@ function renderTerminalPanel(wb: Workbench, container: HTMLElement): () => void 
       }
     });
   });
-  if (!tabs.peek().length) void newTerminal(wb);
+  if (!tabs.peek().length && !opening) void newTerminal(wb);
   return () => {
     ro.disconnect();
     stopFx();
@@ -329,8 +379,8 @@ function renderTerminalPanel(wb: Workbench, container: HTMLElement): () => void 
 }
 
 export function installTerminal(wb: Workbench): void {
-
-  wb.panels.register({ id: 'terminal', title: 'Terminal', dock: 'bottom', order: 8, render: (c) => renderTerminalPanel(wb, c) });
+  // The bottom dock's default tab: showing the dock gives a shell.
+  wb.panels.register({ id: 'terminal', title: 'Terminal', dock: 'bottom', order: 8, preferred: true, render: (c) => renderTerminalPanel(wb, c) });
   on<TermOutputEvent>(Topics.termOutput, (ev) => {
     const t = tabs.peek().find((x) => x.id === ev.id);
     if (t) t.term.write(ev.data);

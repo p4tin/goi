@@ -7,6 +7,7 @@ import * as DebugService from "./debugservice.js";
 import * as EditorService from "./editorservice.js";
 import * as FileService from "./fileservice.js";
 import * as GitService from "./gitservice.js";
+import * as IDEService from "./ideservice.js";
 import * as LangService from "./langservice.js";
 import * as LintService from "./lintservice.js";
 import * as MenuService from "./menuservice.js";
@@ -23,6 +24,7 @@ export {
     EditorService,
     FileService,
     GitService,
+    IDEService,
     LangService,
     LintService,
     MenuService,
@@ -37,6 +39,7 @@ export {
 export type {
     AgentInfo,
     AgentSessionInfo,
+    AgentTermInfo,
     AgentTerminal,
     AppInfo,
     BufferText,
@@ -48,8 +51,11 @@ export type {
     FindResult,
     FormatResult,
     FunctionBreakpoint,
+    GeminiFile,
     GitState,
     HoverResult,
+    IDESelection,
+    IDEStatus,
     IndexStatus,
     LangStatus,
     LineBreakpoint,

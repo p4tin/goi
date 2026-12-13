@@ -149,6 +149,7 @@ type App struct {
 	gitSvc       *GitService
 	lintSvc      *LintService
 	agentSvc     *AgentService
+	ideSvc       *IDEService
 	mcp          *mcpHost
 
 	// debugLaunch starts a debug session for a run whose before-launch
@@ -205,6 +206,7 @@ func NewApp(opts Options, p pack.Pack) (*App, error) {
 	a.gitSvc = &GitService{app: a}
 	a.lintSvc = &LintService{app: a}
 	a.agentSvc = &AgentService{app: a}
+	a.ideSvc = &IDEService{app: a}
 	a.mcp = &mcpHost{app: a}
 	a.debugLaunch = a.startDebug
 	return a, nil
@@ -229,6 +231,7 @@ func (a *App) services() []application.Service {
 		application.NewService(a.gitSvc),
 		application.NewService(a.lintSvc),
 		application.NewService(a.agentSvc),
+		application.NewService(a.ideSvc),
 	}
 	if a.pack.Services != nil {
 		for _, s := range a.pack.Services(host{a}) {

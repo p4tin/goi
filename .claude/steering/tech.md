@@ -22,7 +22,9 @@
 | Linting | golangci-lint (v1 and v2 JSON) | Installed on demand into Goi's tools dir |
 | Packaging | `wails3 task darwin:package:universal` / `windows:package` / `linux:build`, `hdiutil` dmg, nfpm deb/rpm | `release.yml` on `v*` tags |
 | Coding agents | Agent Client Protocol v1 over stdio | Own minimal client (`internal/acp`); agents are npm packages (claude-agent-acp, gemini-cli, codex-acp) installed on demand into Goi's tools dir, or any command in `ai.agents` |
-| IDE tools for agents | MCP (Streamable HTTP, JSON responses) | Own minimal server (`internal/mcp`) on 127.0.0.1 with a bearer token; `goi mcp-bridge` for stdio-only clients |
+| IDE tools for agents | MCP (Streamable HTTP, JSON responses) | Own minimal server (`internal/mcp`) on 127.0.0.1 with a bearer token; `goi mcp-bridge` for stdio-only clients. AI Agent terminals get it via `--mcp-config` (Claude), `GEMINI_CLI_SYSTEM_SETTINGS_PATH` (Gemini), `-c mcp_servers…` (Codex) |
+| Claude Code IDE integration | Claude Code's IDE protocol: lock file + MCP over WebSocket (`github.com/coder/websocket`) | `internal/claudeide` (verified against Claude Code 2.1.311): openDiff proposals, selection_changed, at_mentioned |
+| Gemini CLI IDE integration | Gemini CLI's IDE companion spec: discovery file + stateful MCP Streamable HTTP (sessions, SSE notifications), stdlib only | `internal/geminiide` (verified against Gemini CLI 0.44.1): openDiff/closeDiff proposals, ide/contextUpdate, ide/diffAccepted|diffRejected. Codex's `/ide` is a private IPC router (context only), not implemented |
 | Markdown preview | `@lezer/markdown` (GFM) rendered to DOM nodes; Mermaid 11 (lazy chunk, `securityLevel: 'strict'`) | No HTML injection: raw HTML shows as text; local images via `FileService.ReadImage` data URLs |
 | JSON/YAML formatting | Own token-preserving JSON printer; `yaml` 2 (eemeli, lazy chunk) with the failsafe schema | YAML output is re-parsed and compared (values, comments, tags, anchors) before it's applied |
 | Terminal | `github.com/aymanbagabas/go-pty` + `@xterm/xterm` 6 (fit, search, web-links addons) | ConPTY on Windows; zsh/bash integration via ZDOTDIR / --rcfile |
@@ -40,7 +42,7 @@
 - Releases: nfpm (`go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0`) for Linux packages; NSIS for the Windows installer
 
 ## Dependencies (as built)
-- Go: wails/v3, golang.org/x/{mod,tools,sys}, fsnotify, go-toml/v2, doublestar/v4, gofrs/flock, aymanbagabas/go-pty
+- Go: wails/v3, golang.org/x/{mod,tools,sys}, fsnotify, go-toml/v2, doublestar/v4, gofrs/flock, aymanbagabas/go-pty, coder/websocket
 - Frontend: @wailsio/runtime (exact), @codemirror/{state,view,language,commands,search,autocomplete,lint,merge,lang-* (incl. lang-python),legacy-modes} (lint and autocomplete carry gopls diagnostics and completion), @lezer/highlight, @lezer/markdown, mermaid and yaml (both loaded with dynamic `import()`), @tanstack/virtual-core, @xterm/{xterm,addon-fit,addon-search,addon-web-links} (exact versions); dev: vite, typescript, vitest, happy-dom
 
 ## Developer commands

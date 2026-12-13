@@ -141,3 +141,31 @@ describe('schemes', () => {
     expect(defaultSchemeFor(ui)).toBe(want);
   });
 });
+
+describe('editor current-line highlight', () => {
+  // CodeMirror draws the selection under the lines: an opaque current-line
+  // color hid a selection within one line (it showed only while dragging).
+  const rgb = (hex: string): number[] => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  for (const id of Object.keys(schemes) as SchemeId[]) {
+    it(`${id}: is see-through and looks the same over the editor`, async () => {
+      const { EditorView } = await import('@codemirror/view');
+      const view = new EditorView({ doc: 'x', extensions: schemeExtension(id), parent: document.body });
+      const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+      // The scheme's own rule: CodeMirror's base theme has one too.
+      const rules = [...view.dom.classList].flatMap((c) => [...css.matchAll(new RegExp(`\\.${c} \\.cm-activeLine \\{background-color: ([^;}]+)`, 'g'))].map((x) => x[1]));
+      const m = rules.length ? [rules[0], rules.find((r) => !/^#(cceeff44|99eeff33)$/i.test(r)) ?? rules[0]] : null;
+      view.destroy();
+      expect(m, 'no .cm-activeLine rule').not.toBeNull();
+      const parts = m![1].match(/rgba\((\d+), ?(\d+), ?(\d+), ?([\d.]+)\)/);
+      expect(parts, `${m![1]} is opaque`).not.toBeNull();
+      const [r, g, b, a] = parts!.slice(1).map(Number);
+      expect(a).toBeLessThan(1);
+      const bg = rgb(schemes[id].editor.bg);
+      const want = rgb(schemes[id].editor.lineHighlight);
+      [r, g, b].forEach((c, i) => expect(Math.abs(c * a + bg[i] * (1 - a) - want[i])).toBeLessThanOrEqual(1));
+    });
+  }
+});

@@ -36,6 +36,16 @@ export function Open(cols: number, rows: number): $CancellablePromise<$models.Te
 }
 
 /**
+ * OpenAgent starts a shell for an agent's own CLI (claude, gemini, codex, or
+ * one from ai.terminalAgents),
+ * set up so the agent reaches this window's IDE tools over MCP, as the chat's
+ * agents do. The frontend types Command into the shell.
+ */
+export function OpenAgent(cols: number, rows: number, agentID: string): $CancellablePromise<$models.AgentTermInfo> {
+    return $Call.ByID(2383443187, cols, rows, agentID);
+}
+
+/**
  * Resize changes a terminal's size.
  */
 export function Resize(id: string, cols: number, rows: number): $CancellablePromise<void> {

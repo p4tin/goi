@@ -5,14 +5,19 @@
 .term-tabs {
   align-items: center;
 }
-.term-tabs .term-add {
-  width: 20px;
-  height: 20px;
+.term-strip-buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin-left: 4px;
 }
-.term-tabs:empty,
-.term-tabs .term-add:only-child {
-  display: flex;
+.term-strip-buttons .tb-btn {
+  width: 20px;
+  height: 20px;
+}
+.run-tab.term-tab-agent .run-tab-label::before {
+  content: '✦ ';
+  color: var(--goi-accent);
 }
 .run-tab.exited .run-tab-label {
   color: var(--goi-fg-muted);
@@ -40,4 +45,11 @@
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Claude Code connected to this window (agent/claudeIde.ts). */
+.claude-connected .run-tab.term-tab-agent[data-agent='claude'] .run-tab-label::after,
+.gemini-connected .run-tab.term-tab-agent[data-agent='gemini'] .run-tab-label::after {
+  content: ' ●';
+  color: var(--goi-accent);
+  font-size: 9px;
 }

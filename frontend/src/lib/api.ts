@@ -9,6 +9,7 @@ import {
   EditorService,
   FileService,
   GitService,
+  IDEService,
   LangService,
   LintService,
   MenuService,
@@ -112,6 +113,8 @@ export const Topics = {
   agentTurn: 'agent.turn',
   agentTerminal: 'agent.terminal',
   agentInstall: 'agent.install',
+  ideState: 'ide.state',
+  ideClientGone: 'ide.clientGone',
 } as const;
 
 export type Topic = (typeof Topics)[keyof typeof Topics];
@@ -749,6 +752,13 @@ export interface TermInfo {
   shell: string;
   cwd: string;
 }
+/** A terminal opened for an AI agent's CLI. */
+export interface AgentTermInfo extends TermInfo {
+  /** Starts the agent; typed into the shell. */
+  command: string;
+  /** Whether the agent is connected to this window's IDE tools (MCP). */
+  ideTools: boolean;
+}
 export interface TermOutputEvent {
   id: string;
   data: string;
@@ -760,6 +770,7 @@ export interface TermExitEvent {
 
 export const terminalApi = {
   open: (cols: number, rows: number): Promise<TermInfo> => cast(TerminalService.Open(cols, rows)),
+  openAgent: (cols: number, rows: number, agentId: string): Promise<AgentTermInfo> => cast(TerminalService.OpenAgent(cols, rows, agentId)),
   write: (id: string, data: string): Promise<void> => TerminalService.Write(id, data),
   resize: (id: string, cols: number, rows: number): Promise<void> => TerminalService.Resize(id, cols, rows),
   close: (id: string): Promise<void> => TerminalService.Close(id),
@@ -1019,7 +1030,7 @@ export interface AgentUpdateEvent {
   update: Record<string, unknown>;
 }
 
-export type AgentRequestKind = 'fs.read' | 'fs.write' | 'permission' | 'tool';
+export type AgentRequestKind = 'fs.read' | 'fs.write' | 'permission' | 'tool' | 'ide' | 'gemini';
 
 export interface AgentRequestEvent {
   id: string;
@@ -1063,4 +1074,59 @@ export const agentApi = {
     AgentService.Respond(id, error ? '' : JSON.stringify(result ?? null), error),
   terminalOutput: (id: string): Promise<AgentTerminal> => cast(AgentService.TerminalOutput(id)),
   mcpConfig: (): Promise<McpConfig> => AgentService.MCPConfig(),
+};
+
+// ---- Agent CLI IDE integrations: Claude Code (internal/claudeide) and
+// Gemini CLI (internal/geminiide), via IDEService.
+
+/** The agent CLIs with a native IDE integration. */
+export type IDEAgent = 'claude' | 'gemini';
+
+export interface IDEStatus {
+  /** False when ai.claudeIde was off when the project opened. */
+  enabled: boolean;
+  port: number;
+  clients: number;
+  /** False when ai.geminiIde was off when the project opened. */
+  geminiEnabled: boolean;
+  geminiClients: number;
+}
+export interface IDEStateEvent {
+  agent: IDEAgent;
+  clients: number;
+  port: number;
+}
+export interface IDEClientGoneEvent {
+  agent: IDEAgent;
+  client: string;
+}
+/** One open file in Gemini CLI's IDE context (cursor 1-based; cursor and selection only on the active file). */
+export interface GeminiFile {
+  path: string;
+  /** Last focused, Unix milliseconds. */
+  timestamp: number;
+  isActive: boolean;
+  line: number;
+  character: number;
+  selectedText: string;
+}
+/** The active editor's selection: 0-based lines, UTF-16 characters, end exclusive. */
+export interface IDESelection {
+  filePath: string;
+  text: string;
+  startLine: number;
+  startChar: number;
+  endLine: number;
+  endChar: number;
+}
+
+export const ideApi = {
+  status: (): Promise<IDEStatus> => cast(IDEService.Status()),
+  selection: (sel: IDESelection): Promise<void> => IDEService.Selection(sel),
+  /** Lines are 0-based and inclusive; -1 mentions the whole file. False when no Claude Code is connected. */
+  atMention: (path: string, lineStart = -1, lineEnd = -1): Promise<boolean> => IDEService.AtMention(path, lineStart, lineEnd),
+  /** Sends ide/contextUpdate to connected Gemini CLI sessions. */
+  geminiContext: (files: GeminiFile[]): Promise<void> => IDEService.GeminiContext(files),
+  /** Reports a Gemini diff's outcome to the session that proposed it; false when it's gone. */
+  geminiDiff: (session: string, path: string, accepted: boolean, content: string): Promise<boolean> => IDEService.GeminiDiff(session, path, accepted, content),
 };

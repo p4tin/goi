@@ -38,6 +38,16 @@ export function schemeHighlightStyle(id: SchemeId): HighlightStyle {
   return style;
 }
 
+/** A see-through color that looks like `color` over `bg` (both #rrggbb).
+ * CodeMirror draws the selection under the lines, so an opaque current-line
+ * color would hide a selection within that line. */
+export function overBg(color: string, bg: string, alpha = 0.5): string {
+  const ch = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const bgc = ch(bg);
+  const c = ch(color).map((v, i) => Math.max(0, Math.min(255, Math.round((v - bgc[i] * (1 - alpha)) / alpha))));
+  return `rgba(${c.join(', ')}, ${alpha})`;
+}
+
 export function schemeExtension(id: SchemeId): Extension {
   const s = schemes[id];
   const e = s.editor;
@@ -49,7 +59,7 @@ export function schemeExtension(id: SchemeId): Extension {
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: e.cursor },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
         { backgroundColor: e.selection },
-      '.cm-activeLine': { backgroundColor: e.lineHighlight },
+      '.cm-activeLine': { backgroundColor: overBg(e.lineHighlight, e.bg) },
       '.cm-gutters': { backgroundColor: e.gutterBg, color: e.gutterFg, border: 'none' },
       '.cm-activeLineGutter': { backgroundColor: e.lineHighlight, color: e.fg },
       '&.cm-focused .cm-matchingBracket': { backgroundColor: e.matchBracket },

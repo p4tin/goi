@@ -32,6 +32,8 @@ type session struct {
 	git     *gitSession
 	lint    *lintSession
 	agents  *agentManager
+	ide     *ideHost
+	gemini  *geminiHost
 	stateHolder
 }
 
@@ -104,6 +106,8 @@ func (w *window) openProject(path string) error {
 	s.git = startGit(w, abs, fw)
 	s.lint = newLintSession()
 	s.agents = newAgentManager(w, s)
+	s.ide = startIDE(w, abs)
+	s.gemini = startGemini(w, abs)
 	if startLangHook != nil {
 		s.lang = startLangHook(w, abs, fw)
 	}
@@ -117,7 +121,7 @@ func (w *window) openProject(path string) error {
 		a.appBus.Emit(events.TopicRecentChanged, list)
 	}
 	a.log.Info("project opened", "root", abs, "kind", p.Kind, "crashed", crashed)
-	w.setTitle(product.Name() + " - " + p.Name)
+	w.setTitle(p.Name)
 	w.bus.Emit(events.TopicWorkspaceChanged, p)
 	a.refreshDock()
 	return nil
@@ -147,6 +151,8 @@ func (w *window) closeProject() error {
 
 // close releases the session. clean=true removes the crash journal.
 func (s *session) close(clean bool) {
+	s.ide.close()
+	s.gemini.close()
 	if s.agents != nil {
 		s.agents.close()
 	}

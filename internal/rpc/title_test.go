@@ -17,7 +17,7 @@ func TestWindowTitleFollowsProject(t *testing.T) {
 	if err := a.closeProject(); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Goi - " + filepath.Base(root), "Goi"}
+	want := []string{filepath.Base(root), "Goi"}
 	if len(titles) != 2 || titles[0] != want[0] || titles[1] != want[1] {
 		t.Errorf("titles = %q, want %q", titles, want)
 	}

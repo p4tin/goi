@@ -8,6 +8,8 @@ import { h } from '../lib/dom';
 import { effect } from '../lib/store';
 import { runCloseChecks } from './closeChecks';
 import { LayoutStore } from './layout';
+import { showMenu } from './menu';
+import { icons } from '../run/icons';
 import { Notifications, renderNotificationsPanel } from './notifications';
 import { PanelRegistry, renderDock, splitter } from './panels';
 import type { DockId, PanelsState } from './panels';
@@ -93,7 +95,7 @@ export function routeWorkbench(wb: Workbench): void {
     const p = project();
     wb.root.hidden = !p;
     wb.welcome.hidden = !!p;
-    document.title = p ? `${p.name} — ${product.name}` : product.name;
+    document.title = p ? p.name : product.name;
     if (p && p.root !== lastRoot) {
       lastRoot = p.root;
       void wb.layout.load();
@@ -151,9 +153,42 @@ function installShellPanels(wb: Workbench): void {
     order: 90,
     render: (c) => renderNotificationsPanel(wb.notifications, c),
   });
+  installBottomToggle(wb);
   const name = wb.status.add({ id: 'project', side: 'left', priority: 0, title: 'Project' });
   effect(() => {
     const p = project();
     name.textContent = p ? `${p.name} · ${p.kind}` : '';
+  });
+}
+
+/** Status bar button that shows or hides the bottom dock (with its last
+ * tool window); right-click picks a bottom tool window. */
+function installBottomToggle(wb: Workbench): void {
+  const btn = wb.status.add({
+    id: 'bottomDock',
+    side: 'left',
+    priority: -1,
+    title: 'Show or hide the bottom panel (right-click to choose a tool window)',
+    onClick: () => wb.panels.toggle('bottom'),
+  });
+  btn.classList.add('status-dock-toggle');
+  btn.innerHTML = icons.panelBottom;
+  btn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const st = wb.panels.state.peek().bottom;
+    showMenu(
+      e.clientX,
+      e.clientY,
+      wb.panels.inDock('bottom').map((p) => ({
+        label: p.title,
+        hint: st.visible && st.active === p.id ? '●' : undefined,
+        run: () => wb.panels.show(p.id),
+      })),
+    );
+  });
+  effect(() => {
+    const on = wb.panels.state().bottom.visible && wb.panels.inDock('bottom').length > 0;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
   });
 }

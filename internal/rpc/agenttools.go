@@ -11,7 +11,8 @@ import (
 func mcpInstructions() string {
 	return "Tools of the " + product.Name() + " IDE window that has this project open. Paths are absolute OS paths; lines and columns are 1-based. " +
 		"read_file sees unsaved editor changes. replace_text and write_file edit through the editor (one undoable change, then saved) and the user can review and revert them. " +
-		"Prefer get_diagnostics after edits, and run_tests or run_configuration to verify."
+		"Prefer get_diagnostics after edits, and run_tests or run_configuration to verify. " +
+		"When the user refers to \"this\", \"the selection\", \"here\" or the current file, call get_active_editor to see what they have open and selected."
 }
 
 type prop struct {

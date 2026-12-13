@@ -82,11 +82,17 @@ func (b *outputBatcher) take() []OutputChunk {
 	return out
 }
 
-// Flush emits pending chunks now, including carried partial runes.
+// Flush emits pending chunks now. A partial rune at the end stays carried:
+// the timer can fire between two reads that split it, and a lone half would
+// arrive as U+FFFD (Close emits what is left at the end of the stream).
 func (b *outputBatcher) Flush() {
+	b.flush(false)
+}
+
+func (b *outputBatcher) flush(final bool) {
 	b.mu.Lock()
 	for stream, rest := range b.carry {
-		if len(rest) > 0 {
+		if final && len(rest) > 0 {
 			b.chunks = append(b.chunks, OutputChunk{Stream: stream, Text: string(rest)})
 			b.carry[stream] = nil
 		}
@@ -100,7 +106,7 @@ func (b *outputBatcher) Flush() {
 
 // Close flushes and drops later writes.
 func (b *outputBatcher) Close() {
-	b.Flush()
+	b.flush(true)
 	b.mu.Lock()
 	b.closed = true
 	b.mu.Unlock()

@@ -29,7 +29,16 @@ func TestMain(m *testing.M) {
 	}
 	// Most tests open projects; don't spawn a real gopls for each one.
 	startLangHook = nil
-	os.Exit(m.Run())
+	// Claude Code IDE lock files go to a temp dir, never ~/.claude/ide.
+	lockDir, err := os.MkdirTemp("", "goi-claude-ide")
+	if err != nil {
+		panic(err)
+	}
+	ideLockDir = func() string { return lockDir }
+	geminiDir = func() string { return filepath.Join(lockDir, "gemini") }
+	code := m.Run()
+	os.RemoveAll(lockDir)
+	os.Exit(code)
 }
 
 func withLang(t *testing.T) {

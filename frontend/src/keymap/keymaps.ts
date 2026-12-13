@@ -29,6 +29,8 @@ const shared: Record<string, Entry> = {
   'view.toggleBottom': ['Mod-j'],
   'settings.open': ['Mod-Comma'],
   'search.findInPath': ['Mod-Shift-f'],
+  // Claude Code's own IDE plugins use Cmd/Ctrl-Alt-K, which is Commit here.
+  'claude.mention': ['Mod-Escape'],
 };
 
 export const keymaps: Record<KeymapId, Keymap> = {

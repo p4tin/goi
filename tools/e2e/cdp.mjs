@@ -2,7 +2,7 @@
 // usage: node cdp.mjs <steps.json>
 // steps.json: { "url": "...", "out": "/dir", "steps": [ {"wait":ms} | {"eval":"js"} |
 //   {"key":"Enter","mods":["Meta"]} | {"type":"text"} | {"shot":"name.png"} |
-//   {"newTab":"url"} | {"tab":n} ] }
+//   {"newTab":"url"} | {"tab":n} | {"drag":"js returning [x1,y1,x2,y2]"} ] }
 // Steps act on the current tab (0 is the first page); newTab opens another and makes it current.
 // Optional "server": { "cmd": ["bin", ...args], "env": {...}, "port": 0 } starts a Wails v3
 // server-mode build (WAILS_SERVER_PORT, a free port when 0) and replaces {{server}} in urls.
@@ -108,7 +108,7 @@ async function connect(target, index) {
     });
   await send('Runtime.enable');
   await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: spec.scale ?? 1, mobile: false });
   return { ws, send, index, tag };
 }
 
@@ -144,6 +144,17 @@ for (const s of spec.steps) {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
   if (s.type) await send('Input.insertText', { text: s.type });
+  if (s.drag) {
+    // Real mouse input: s.drag is JS returning [x1, y1, x2, y2] (viewport px).
+    const r = await send('Runtime.evaluate', { expression: s.drag, awaitPromise: true, returnByValue: true });
+    const [x1, y1, x2, y2] = r.result?.result?.value ?? [];
+    const m = (type, x, y, buttons) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+    await m('mouseMoved', x1, y1, 0);
+    await m('mousePressed', x1, y1, 1);
+    for (let i = 1; i <= 5; i++) await m('mouseMoved', x1 + ((x2 - x1) * i) / 5, y1 + ((y2 - y1) * i) / 5, 1);
+    await m('mouseReleased', x2, y2, 0);
+    console.log(tag + 'DRAG', s.label ?? '', JSON.stringify([x1, y1, x2, y2]));
+  }
   if (s.shot) {
     const r = await send('Page.captureScreenshot', { format: 'png' });
     const name = tab.index > 0 ? s.shot.replace(/(\.png)?$/, `-tab${tab.index}$1`) : s.shot;

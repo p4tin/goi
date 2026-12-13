@@ -178,6 +178,17 @@
   background: var(--goi-hover);
 }
 
+.status-dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.75;
+}
+
+.status-dock-toggle.active {
+  color: var(--goi-accent);
+  opacity: 1;
+}
+
 .status-warn {
   color: var(--goi-warning);
 }

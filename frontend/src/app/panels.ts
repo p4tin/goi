@@ -13,6 +13,9 @@ export interface Panel {
   dock: DockId;
   /** Lower sorts first in the dock's tab strip. */
   order?: number;
+  /** Becomes the dock's default tab even if registered after others (a
+   * saved layout still wins). Otherwise the first registered panel is. */
+  preferred?: boolean;
   /** Renders into container once, on first activation. Returns a disposer. */
   render(container: HTMLElement): void | (() => void);
 }
@@ -45,7 +48,8 @@ export class PanelRegistry {
   register(panel: Panel): () => void {
     this.panels.update((ps) => [...ps.filter((p) => p.id !== panel.id), panel]);
     const st = this.state.peek()[panel.dock];
-    if (!st.active) this.patch(panel.dock, { active: panel.id });
+    const current = this.panels.peek().find((p) => p.id === st.active);
+    if (!st.active || (panel.preferred && !current?.preferred)) this.patch(panel.dock, { active: panel.id });
     return () => this.panels.update((ps) => ps.filter((p) => p !== panel));
   }
 
@@ -77,9 +81,11 @@ export class PanelRegistry {
     }
     // Keep a valid active panel per dock.
     for (const dock of ['left', 'right', 'bottom'] as DockId[]) {
-      const ids = this.panels.peek().filter((p) => p.dock === dock).map((p) => p.id);
-      if (base[dock].active && !ids.includes(base[dock].active!) && ids.length) base[dock].active = ids[0];
-      if (!base[dock].active && ids.length) base[dock].active = ids[0];
+      const inDock = this.panels.peek().filter((p) => p.dock === dock);
+      const ids = inDock.map((p) => p.id);
+      const fallback = (inDock.find((p) => p.preferred) ?? inDock[0])?.id;
+      if (base[dock].active && !ids.includes(base[dock].active!) && ids.length) base[dock].active = fallback;
+      if (!base[dock].active && ids.length) base[dock].active = fallback;
     }
     this.state.set(base);
   }

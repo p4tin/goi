@@ -50,6 +50,9 @@ export function promptBlocks(
   text: string,
   ctx: { file?: { path: string; text: string } | null; selection?: { path: string; startLine: number; endLine: number; text: string } | null; embedded: boolean },
 ): { blocks: PromptBlock[]; labels: string[] } {
+  // A slash command goes alone: agents join text blocks, so context after
+  // "/model" made it "/modelSelected code…", which is no longer a command.
+  if (/^\s*\//.test(text)) return { blocks: [{ type: 'text', text: text.trimStart(), uri: '', name: '', mimeType: '' }], labels: [] };
   const blocks: PromptBlock[] = [{ type: 'text', text, uri: '', name: '', mimeType: '' }];
   const labels: string[] = [];
   if (ctx.selection) {

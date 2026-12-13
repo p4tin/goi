@@ -2,12 +2,17 @@ package rpc
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/p4tin/goi/internal/events"
 	"github.com/p4tin/goi/internal/runconfig"
@@ -315,6 +320,37 @@ func TestOutputBatcherKeepsRunesAndOrder(t *testing.T) {
 	}
 }
 
+// The flush timer can fire between two PTY reads that split a rune; the
+// partial rune must wait for the rest (a lone half became U+FFFD in xterm,
+// widening lines and shifting full-screen TUIs by a row).
+func TestOutputBatcherTimerFlushKeepsPartialRune(t *testing.T) {
+	var got []OutputChunk
+	b := newOutputBatcher(func(c []OutputChunk) { got = append(got, c...) })
+	dash := []byte("─") // 3 bytes
+	b.Write("pty", append([]byte("ab"), dash[0]))
+	b.Flush() // what the 30 ms timer does
+	b.Write("pty", dash[1:])
+	b.Close()
+	text := ""
+	for _, c := range got {
+		if !utf8.ValidString(c.Text) {
+			t.Fatalf("chunk %q is not valid UTF-8", c.Text)
+		}
+		text += c.Text
+	}
+	if text != "ab─" {
+		t.Fatalf("text = %q", text)
+	}
+	// Close still emits a trailing partial rune (end of stream).
+	got = nil
+	b = newOutputBatcher(func(c []OutputChunk) { got = append(got, c...) })
+	b.Write("pty", dash[:1])
+	b.Close()
+	if len(got) != 1 || got[0].Text != string(dash[:1]) {
+		t.Fatalf("close chunks = %q", got)
+	}
+}
+
 func TestLineSplitter(t *testing.T) {
 	var l lineSplitter
 	if got := l.Write([]byte("a\r\nb")); len(got) != 1 || got[0] != "a" {
@@ -373,5 +409,86 @@ func TestTerminalServiceRoundTrip(t *testing.T) {
 	}
 	if err := a.termSvc.Close(context.Background(), info.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An AI Agent terminal reaches the window's IDE tools: the config Goi writes
+// for Claude Code points at a live MCP server, and Codex's token is in the
+// shell's environment.
+func TestTerminalOpenAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses /bin/sh")
+	}
+	a, bus := started(t, runModule(t))
+	w := a.allWindows()[0]
+	w.settings.Set(settings.LayerUser, "terminal.shell", "/bin/sh")
+	w.settings.Set(settings.LayerUser, "ai.mcpServer", true)
+	ctx := context.Background()
+	if _, err := a.termSvc.OpenAgent(ctx, 80, 24, "nope"); err == nil {
+		t.Error("unknown agent opened")
+	}
+
+	info, err := a.termSvc.OpenAgent(ctx, 80, 24, "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, ok := strings.CutPrefix(info.Command, "claude --mcp-config ")
+	if !ok || !info.IDETools {
+		t.Fatalf("info = %+v", info)
+	}
+	var cfg struct {
+		MCPServers map[string]struct {
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	b, err := os.ReadFile(strings.Trim(path, `"'`))
+	if err != nil || json.Unmarshal(b, &cfg) != nil {
+		t.Fatalf("config %s: %v", path, err)
+	}
+	srv := cfg.MCPServers["goi"]
+	if !strings.HasSuffix(srv.URL, fmt.Sprintf("/mcp/%d/term-claude", w.id)) {
+		t.Errorf("url = %s", srv.URL)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", srv.Headers["Authorization"])
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"get_active_editor"`) {
+		t.Errorf("tools/list = %d %s", resp.StatusCode, body)
+	}
+
+	codex, err := a.termSvc.OpenAgent(ctx, 80, 24, "codex")
+	if err != nil || !strings.Contains(codex.Command, "bearer_token_env_var=GOI_MCP_TOKEN") {
+		t.Fatalf("codex = %+v %v", codex, err)
+	}
+	a.termSvc.Write(ctx, codex.ID, "echo tok=${GOI_MCP_TOKEN}; exit 0\n")
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		out := ""
+		for _, e := range bus.Events(events.TopicTermOutput) {
+			if ev := e.Payload.(TermOutputEvent); ev.ID == codex.ID {
+				out += ev.Data
+			}
+		}
+		if strings.Contains(out, "tok="+a.mcp.internal.token) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("token not in the shell's environment: %q", out)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	w.settings.Set(settings.LayerUser, "ai.mcpServer", false)
+	off, err := a.termSvc.OpenAgent(ctx, 80, 24, "gemini")
+	if err != nil || off.IDETools || off.Command != "gemini" {
+		t.Errorf("mcp off = %+v %v", off, err)
 	}
 }

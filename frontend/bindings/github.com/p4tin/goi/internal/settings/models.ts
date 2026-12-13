@@ -6,10 +6,18 @@
  */
 export interface AI {
     "mcpServer": boolean;
+    "claudeIde": boolean;
+    "geminiIde": boolean;
     "externalMcp": boolean;
     "mcpPort": number;
     "defaultAgent": string;
     "agents": { [_ in string]?: string } | null;
+
+    /**
+     * TerminalAgents adds agent CLIs to the AI Agent terminals: id =
+     * command line, with {mcpConfig} and {mcpUrl} placeholders.
+     */
+    "terminalAgents": { [_ in string]?: string } | null;
 }
 
 /**

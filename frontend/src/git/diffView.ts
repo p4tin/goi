@@ -19,7 +19,15 @@ import { iconButton } from '../run/icons';
 import { buildPatch, changedRange } from './patch';
 import { gitError, gitState, gitWorkbench } from './state';
 
-export type DiffMode = 'work' | 'staged' | 'head' | 'commit' | 'text';
+export type DiffMode = 'work' | 'staged' | 'head' | 'commit' | 'text' | 'proposal';
+
+/** A proposed change the user accepts (possibly after editing the right
+ * side), rejects, or dismisses by closing the tab. Exactly one is called. */
+export interface ProposalHandlers {
+  onAccept(text: string): void;
+  onReject(): void;
+  onClose(): void;
+}
 
 export interface DiffRequest {
   path: string;
@@ -32,6 +40,11 @@ export interface DiffRequest {
   left?: string;
   leftLabel?: string;
   rightLabel?: string;
+  /** Mode "proposal": the proposed text (right side, editable) and what to do with it. */
+  right?: string;
+  proposal?: ProposalHandlers;
+  /** Tab identity (default: mode, commit and path). Opening the same key again focuses that tab. */
+  key?: string;
 }
 
 interface DiffTab {
@@ -47,6 +60,8 @@ interface DiffTab {
   left: string;
   right: string;
   unified: boolean;
+  /** A proposal's outcome has been reported. */
+  settled: boolean;
 }
 
 const tabs = signal<DiffTab[]>([]);
@@ -61,6 +76,7 @@ const LABELS: Record<DiffMode, [string, string]> = {
   head: ['HEAD', 'Working tree'],
   commit: ['Parent', 'Commit'],
   text: ['Before', 'Now'],
+  proposal: ['Current', 'Proposed (editable)'],
 };
 
 async function readWork(path: string): Promise<string> {
@@ -111,12 +127,16 @@ async function load(req: DiffRequest): Promise<{ left: string; right: string; fd
       left = req.left ?? '';
       right = await readWork(req.path);
       break;
+    case 'proposal':
+      left = req.left ?? '';
+      right = req.right ?? '';
+      break;
   }
   return { left, right, fd: fds[0] ?? null };
 }
 
-async function extensionsFor(path: string): Promise<Extension[]> {
-  const ext: Extension[] = [EditorState.readOnly.of(true), EditorView.editable.of(false), lineNumbers()];
+async function extensionsFor(path: string, editable = false): Promise<Extension[]> {
+  const ext: Extension[] = editable ? [lineNumbers()] : [EditorState.readOnly.of(true), EditorView.editable.of(false), lineNumbers()];
   try {
     ext.push(await loadLanguage(languageIdFor(path)));
   } catch {
@@ -126,20 +146,24 @@ async function extensionsFor(path: string): Promise<Extension[]> {
 }
 
 async function render(t: DiffTab): Promise<void> {
+  const proposal = t.req.mode === 'proposal';
   const ext = await extensionsFor(t.req.path);
+  const rightExt = proposal ? await extensionsFor(t.req.path, true) : ext;
+  // Keep the user's edits to a proposal across re-renders.
+  if (proposal && t.view) t.right = rightView(t)?.state.doc.toString() ?? t.right;
   if (t.view) t.view.destroy();
   t.body.replaceChildren();
   if (t.unified) {
     t.view = new EditorView({
       parent: t.body,
-      state: EditorState.create({ doc: t.right, extensions: [...ext, unifiedMergeView({ original: t.left, mergeControls: false, gutter: true })] }),
+      state: EditorState.create({ doc: t.right, extensions: [...rightExt, unifiedMergeView({ original: t.left, mergeControls: false, gutter: true })] }),
     });
   } else {
-    const [l, r] = t.req.mode === 'text' ? [t.req.leftLabel ?? LABELS.text[0], t.req.rightLabel ?? LABELS.text[1]] : LABELS[t.req.mode];
+    const [l, r] = t.req.mode === 'text' || proposal ? [t.req.leftLabel ?? LABELS[t.req.mode][0], t.req.rightLabel ?? LABELS[t.req.mode][1]] : LABELS[t.req.mode];
     t.body.append(h('div', { class: 'diff-sides' }, h('span', null, l), h('span', null, r)));
     const holder = h('div', { class: 'diff-mv' });
     t.body.append(holder);
-    t.view = new MergeView({ a: { doc: t.left, extensions: ext }, b: { doc: t.right, extensions: ext }, parent: holder, gutter: true, highlightChanges: true });
+    t.view = new MergeView({ a: { doc: t.left, extensions: ext }, b: { doc: t.right, extensions: rightExt }, parent: holder, gutter: true, highlightChanges: true });
   }
   updateInfo(t);
 }
@@ -159,8 +183,13 @@ function updateInfo(t: DiffTab): void {
     );
   } else if (n && t.req.mode === 'staged') {
     actions.push(h('button', { class: 'btn', onClick: () => void hunkAction(t, 'unstage') }, 'Unstage Change'));
+  } else if (t.req.mode === 'proposal') {
+    actions.push(
+      h('button', { class: 'btn btn-primary diff-accept', title: 'Accept the proposed change (with your edits)', onClick: () => settleProposal(t, 'accept') }, 'Accept'),
+      h('button', { class: 'btn diff-reject', title: 'Reject the proposed change', onClick: () => settleProposal(t, 'reject') }, 'Reject'),
+    );
   }
-  const summary = t.req.mode === 'text' ? (t.left === t.right ? 'No differences' : '') : n ? `Change ${t.hunk + 1} of ${n}` : t.fd?.binary ? 'Binary file' : 'No differences';
+  const summary = t.req.mode === 'proposal' ? (t.left === t.right ? 'No differences' : 'Proposed change') : t.req.mode === 'text' ? (t.left === t.right ? 'No differences' : '') : n ? `Change ${t.hunk + 1} of ${n}` : t.fd?.binary ? 'Binary file' : 'No differences';
   t.info.replaceChildren(
     h('span', { class: 'diff-count' }, summary),
     ...actions,
@@ -202,7 +231,21 @@ async function hunkAction(t: DiffTab, kind: 'stage' | 'unstage' | 'revert'): Pro
   await reload(t);
 }
 
+/** Reports a proposal's outcome once and closes its tab. */
+function settleProposal(t: DiffTab, how: 'accept' | 'reject'): void {
+  if (t.settled) return;
+  t.settled = true;
+  const text = rightView(t)?.state.doc.toString() ?? t.right;
+  if (how === 'accept') t.req.proposal?.onAccept(text);
+  else t.req.proposal?.onReject();
+  closeDiff(t.key);
+}
+
 async function reload(t: DiffTab): Promise<void> {
+  if (t.req.mode === 'proposal') {
+    await render(t); // nothing to reload: the sides came with the request
+    return;
+  }
   const keep = t.hunk;
   try {
     const d = await load(t.req);
@@ -254,12 +297,24 @@ function ensureHost(): void {
 export function closeDiff(key: string): void {
   const t = tabs.peek().find((x) => x.key === key);
   if (!t) return;
+  if (t.req.mode === 'proposal' && !t.settled) {
+    t.settled = true;
+    t.req.proposal?.onClose();
+  }
   t.view?.destroy();
   t.tab.remove();
   t.el.remove();
   const rest = tabs.peek().filter((x) => x.key !== key);
   tabs.set(rest);
   if (active.peek() === key) active.set(rest[rest.length - 1]?.key ?? '');
+}
+
+/** The right side's current text of an open proposal (with the user's
+ * edits), or null when no proposal is open under key. */
+export function proposalText(key: string): string | null {
+  const t = tabs.peek().find((x) => x.key === key);
+  if (!t || t.req.mode !== 'proposal') return null;
+  return rightView(t)?.state.doc.toString() ?? t.right;
 }
 
 export function closeAllDiffs(): void {
@@ -269,7 +324,7 @@ export function closeAllDiffs(): void {
 /** Opens (or focuses) a diff tab. */
 export async function openDiff(req: DiffRequest): Promise<void> {
   ensureHost();
-  const key = `${req.mode}:${req.commit ?? ''}:${req.path}`;
+  const key = req.key ?? `${req.mode}:${req.commit ?? ''}:${req.path}`;
   const existing = tabs.peek().find((t) => t.key === key);
   if (existing) {
     active.set(key);
@@ -285,7 +340,7 @@ export async function openDiff(req: DiffRequest): Promise<void> {
   }
   const info = h('div', { class: 'diff-info' });
   const body = h('div', { class: 'diff-body' });
-  const t: DiffTab = { key, req, el: h('div'), tab: h('div'), body, info, view: null, hunk: 0, unified: false, ...data };
+  const t: DiffTab = { key, req, el: h('div'), tab: h('div'), body, info, view: null, hunk: 0, unified: false, settled: false, ...data };
   const modeBtn = iconButton('wrap', 'Toggle unified / side-by-side', async () => {
     t.unified = !t.unified;
     modeBtn.classList.toggle('on', t.unified);
@@ -310,8 +365,8 @@ export async function openDiff(req: DiffRequest): Promise<void> {
   );
   t.tab = h(
     'div',
-    { class: 'run-tab', onClick: () => active.set(key), title: req.path },
-    h('span', { class: 'run-tab-label' }, `Diff: ${title}`),
+    { class: `run-tab${req.mode === 'proposal' ? ' diff-tab-proposal' : ''}`, onClick: () => active.set(key), title: req.path },
+    h('span', { class: 'run-tab-label' }, req.mode === 'proposal' ? `✦ ${baseName(req.path)} (proposed)` : `Diff: ${title}`),
     iconButton('close', 'Close diff', () => closeDiff(key), 'run-tab-close'),
   );
   strip!.append(t.tab);
@@ -331,6 +386,6 @@ export function installDiffRefresh(): void {
     const sig = JSON.stringify(st.status.files.map((f) => [f.path, f.index, f.work]));
     if (sig === last) return;
     last = sig;
-    for (const t of tabs.peek()) if (t.req.mode !== 'commit') void reload(t);
+    for (const t of tabs.peek()) if (t.req.mode !== 'commit' && t.req.mode !== 'proposal') void reload(t);
   });
 }

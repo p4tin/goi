@@ -559,3 +559,6 @@
 .cm-conflict-base {
   background: var(--goi-panel-bg);
 }
+.diff-tab-proposal .run-tab-label {
+  color: var(--goi-accent);
+}

@@ -59,6 +59,19 @@ describe('PanelRegistry', () => {
     expect(reg.state.peek().bottom).toMatchObject({ visible: true, active: 'notifications' });
   });
 
+  it('a preferred panel is the default tab unless a layout says otherwise', () => {
+    const reg = new PanelRegistry();
+    const render = (): void => {};
+    reg.register({ id: 'notifications', title: 'Notifications', dock: 'bottom', render });
+    reg.register({ id: 'terminal', title: 'Terminal', dock: 'bottom', preferred: true, render });
+    reg.register({ id: 'git', title: 'Git', dock: 'bottom', render });
+    expect(reg.state().bottom.active).toBe('terminal');
+    reg.restore({});
+    expect(reg.state().bottom.active).toBe('terminal');
+    reg.restore({ bottom: { size: 200, visible: true, active: 'git' } });
+    expect(reg.state().bottom.active).toBe('git');
+  });
+
   it('restore keeps valid active panels and sizes', () => {
     const reg = new PanelRegistry();
     reg.register({ id: 'project', title: 'Project', dock: 'left', render: () => {} });

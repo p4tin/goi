@@ -77,6 +77,26 @@ export interface AgentSessionInfo {
 }
 
 /**
+ * AgentTermInfo describes a terminal opened for an agent CLI.
+ */
+export interface AgentTermInfo {
+    "id": string;
+    "shell": string;
+    "cwd": string;
+
+    /**
+     * Command starts the agent; the frontend types it into the shell.
+     */
+    "command": string;
+
+    /**
+     * IDETools reports whether the agent is connected to the IDE's MCP
+     * tools (off when Settings › AI › MCP server is off).
+     */
+    "ideTools": boolean;
+}
+
+/**
  * AgentTerminal is a snapshot of an agent command's output.
  */
 export interface AgentTerminal {
@@ -218,6 +238,19 @@ export interface FunctionBreakpoint {
 }
 
 /**
+ * GeminiFile is one open file in Gemini's IDE context: cursor 1-based, the
+ * selection only for the active file.
+ */
+export interface GeminiFile {
+    "path": string;
+    "timestamp": number;
+    "isActive": boolean;
+    "line": number;
+    "character": number;
+    "selectedText": string;
+}
+
+/**
  * GitState is the payload of git.status.
  */
 export interface GitState {
@@ -231,6 +264,38 @@ export interface GitState {
 export interface HoverResult {
     "markdown": string;
     "range": lsp$0.Range | null;
+}
+
+/**
+ * IDESelection is the active editor's selection: 0-based lines, UTF-16
+ * characters, end exclusive.
+ */
+export interface IDESelection {
+    "filePath": string;
+    "text": string;
+    "startLine": number;
+    "startChar": number;
+    "endLine": number;
+    "endChar": number;
+}
+
+/**
+ * IDEStatus describes the window's Claude Code and Gemini CLI endpoints.
+ */
+export interface IDEStatus {
+    /**
+     * Enabled is false when ai.claudeIde was off when the project opened.
+     */
+    "enabled": boolean;
+    "port": number;
+    "clients": number;
+
+    /**
+     * GeminiEnabled is false when ai.geminiIde was off when the project
+     * opened.
+     */
+    "geminiEnabled": boolean;
+    "geminiClients": number;
 }
 
 /**

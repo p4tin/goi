@@ -14,12 +14,24 @@ import { effect } from '../lib/store';
 import { changeLog } from './changes';
 import { diskPort, editorPort, idePort } from './ports';
 import { AgentTools } from './tools';
+import { installAgentTerminals } from './terminalAgent';
+import { installIdeClients } from './agentClients';
+import { installClaudeIde } from './claudeIde';
+import type { ClaudeIdeTools } from './claudeIde';
+import { installGeminiIde } from './geminiIde';
+import type { GeminiIdeTools } from './geminiIde';
 import { AgentPanel } from './view';
 import './agent.css';
 import { product } from '../product';
 
 /** Answers one agent.request. Exported for tests. */
-export async function handleRequest(req: AgentRequestEvent, tools: AgentTools, panel: Pick<AgentPanel, 'onPermission'>): Promise<void> {
+export async function handleRequest(
+  req: AgentRequestEvent,
+  tools: AgentTools,
+  panel: Pick<AgentPanel, 'onPermission'>,
+  ide?: Pick<ClaudeIdeTools, 'call'>,
+  gemini?: Pick<GeminiIdeTools, 'call'>,
+): Promise<void> {
   if (req.kind === 'permission') {
     panel.onPermission(req);
     return;
@@ -34,6 +46,10 @@ export async function handleRequest(req: AgentRequestEvent, tools: AgentTools, p
       result = {};
     } else if (req.kind === 'tool') {
       result = await tools.call(req.session, String(p.name), (p.args ?? {}) as Record<string, unknown>);
+    } else if (req.kind === 'ide' && ide) {
+      result = await ide.call(req.session, String(p.name), (p.args ?? {}) as Record<string, unknown>);
+    } else if (req.kind === 'gemini' && gemini) {
+      result = await gemini.call(req.session, String(p.name), (p.args ?? {}) as Record<string, unknown>);
     } else {
       throw new Error(`unknown request ${String(req.kind)}`);
     }
@@ -71,9 +87,20 @@ export function installAgent(wb: Workbench): void {
   const panel = new AgentPanel(wb, tools, changeLog);
 
   // Bottom dock, next to Terminal, like GoLand's agent tool windows.
-  wb.panels.register({ id: 'agent', title: 'AI Agent', dock: 'bottom', order: 9, render: (c) => void c.append(panel.el) });
+  wb.panels.register({ id: 'agent', title: 'AI Agent Chat', dock: 'bottom', order: 9, render: (c) => void c.append(panel.el) });
 
-  on<AgentRequestEvent>(Topics.agentRequest, (req) => void handleRequest(req, tools, panel));
+  installIdeClients();
+  const agentTerms = installAgentTerminals(wb, (id) => {
+    showPanel();
+    void panel.start(id);
+  });
+  const ide = installClaudeIde(wb, {
+    focusClaude: () => agentTerms.focus('claude'),
+    focusGemini: () => agentTerms.focus('gemini'),
+    openDefault: () => agentTerms.openDefault(),
+  });
+  const gemini = installGeminiIde();
+  on<AgentRequestEvent>(Topics.agentRequest, (req) => void handleRequest(req, tools, panel, ide, gemini));
   on<AgentUpdateEvent>(Topics.agentUpdate, (e) => panel.onUpdate(e));
   on<AgentTurnEvent>(Topics.agentTurn, (e) => panel.onTurn(e));
   on<AgentStateEvent>(Topics.agentState, (e) => panel.onState(e));
@@ -91,26 +118,26 @@ export function installAgent(wb: Workbench): void {
     if (p) void panel.refreshAgents();
   });
 
-  const status = wb.status.add({ id: 'agent', side: 'right', priority: 6, title: 'AI Agent', onClick: () => show() });
+  const status = wb.status.add({ id: 'agent', side: 'right', priority: 6, title: 'AI Agent chat', onClick: () => show() });
   panel.onRender = () => {
     status.hidden = !panel.hasSessions();
-    status.textContent = panel.busy() ? '✦ Agent working…' : '✦ Agent';
+    status.textContent = panel.busy() ? '✦ Agent Chat working…' : '✦ Agent Chat';
     status.classList.toggle('agent-status-busy', panel.busy());
   };
   panel.onRender();
 
   // A chat needs more room than the bottom dock's default height.
-  const showPanel = (): void => {
+  function showPanel(): void {
     wb.panels.show('agent');
     if (wb.panels.state.peek().bottom.size < 320) wb.panels.patch('bottom', { size: 320 });
-  };
+  }
   function show(): void {
     showPanel();
     queueMicrotask(() => panel.focusInput());
   }
 
   const hasProject = (): boolean => !!project.peek();
-  commands.register({ id: 'agent.show', title: 'AI Agent', category: 'View', when: hasProject, run: show });
+  commands.register({ id: 'agent.show', title: 'AI Agent Chat', category: 'View', when: hasProject, run: show });
   commands.register({
     id: 'agent.newSession',
     title: 'New Agent Session',

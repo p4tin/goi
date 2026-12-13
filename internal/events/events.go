@@ -35,6 +35,8 @@ const (
 	TopicAgentTurn        = "agent.turn"
 	TopicAgentTerminal    = "agent.terminal"
 	TopicAgentInstall     = "agent.install"
+	TopicIDEState         = "ide.state"
+	TopicIDEClientGone    = "ide.clientGone"
 )
 
 // Bus publishes a payload under a topic. Implementations must be safe for

@@ -116,8 +116,10 @@ type response struct {
 	Error   *rpcError       `json:"error,omitempty"`
 }
 
-// localOrigin reports whether an Origin header is absent or a loopback
+// LocalOrigin reports whether an Origin header is absent or a loopback
 // origin (guards against DNS rebinding from web pages).
+func LocalOrigin(origin string) bool { return localOrigin(origin) }
+
 func localOrigin(origin string) bool {
 	if origin == "" || origin == "null" {
 		return true

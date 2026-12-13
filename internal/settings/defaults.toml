@@ -73,10 +73,13 @@ args = []                   # extra arguments for golangci-lint run
 
 [ai]
 mcpServer = true            # give agents started by Goi the IDE tools (MCP)
+claudeIde = true            # Claude Code IDE integration: diffs in the editor, selection, @-mentions
+geminiIde = true            # Gemini CLI IDE mode: diffs in the editor, open files and selection
 externalMcp = false         # also serve the IDE tools to other MCP clients on mcpPort (restart to apply)
 mcpPort = 64342
 defaultAgent = ""           # agent preselected in the AI Agent window: claude, gemini, codex or a custom id
 agents = {}                 # id = "command line": custom ACP agents, or overrides for claude/gemini/codex
+terminalAgents = {}         # id = "command line": more AI Agent terminals ({mcpConfig}, {mcpUrl} placeholders)
 
 [ui]
 theme = "auto"              # auto | light | dark | hc

@@ -102,6 +102,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* The app shell is unselectable; agent replies must be copyable. */
+  user-select: text;
   padding: 8px 10px;
   display: flex;
   flex-direction: column;

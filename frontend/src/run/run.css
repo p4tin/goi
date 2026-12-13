@@ -146,6 +146,7 @@
   font-size: 12px;
   line-height: 1.45;
   outline: none;
+  user-select: text;
 }
 .con-line {
   white-space: pre;

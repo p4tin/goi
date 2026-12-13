@@ -133,10 +133,15 @@ type Lint struct {
 // AI configures coding agents and Goi's MCP server.
 type AI struct {
 	MCPServer    bool              `toml:"mcpServer" json:"mcpServer"`
+	ClaudeIDE    bool              `toml:"claudeIde" json:"claudeIde"`
+	GeminiIDE    bool              `toml:"geminiIde" json:"geminiIde"`
 	ExternalMCP  bool              `toml:"externalMcp" json:"externalMcp"`
 	MCPPort      int               `toml:"mcpPort" json:"mcpPort"`
 	DefaultAgent string            `toml:"defaultAgent" json:"defaultAgent"`
 	Agents       map[string]string `toml:"agents" json:"agents"`
+	// TerminalAgents adds agent CLIs to the AI Agent terminals: id =
+	// command line, with {mcpConfig} and {mcpUrl} placeholders.
+	TerminalAgents map[string]string `toml:"terminalAgents" json:"terminalAgents"`
 }
 
 // UI holds theme and keymap selection.
@@ -251,6 +256,9 @@ func decode(doc map[string]any) (Settings, error) {
 	}
 	if s.AI.Agents == nil {
 		s.AI.Agents = map[string]string{}
+	}
+	if s.AI.TerminalAgents == nil {
+		s.AI.TerminalAgents = map[string]string{}
 	}
 	if s.Gopls.Settings == nil {
 		s.Gopls.Settings = map[string]any{}
