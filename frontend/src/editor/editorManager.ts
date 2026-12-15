@@ -10,7 +10,7 @@ import { signal } from '../lib/store';
 import type { SchemeId } from '../theme/tokens';
 import { schemeExtension } from '../theme/schemes';
 import { Buffer } from './buffer';
-import { baseExtensions, fontExtension, tabExtension, wrapExtension } from './extensions';
+import { baseExtensions, fontExtension, matchExtension, tabExtension, wrapExtension } from './extensions';
 import type { EditorPrefs } from './extensions';
 import { AsyncHook, Hook } from './hooks';
 
@@ -144,6 +144,7 @@ export class EditorManager {
   private fontC = new Compartment();
   private tabC = new Compartment();
   private wrapC = new Compartment();
+  private matchC = new Compartment();
   private schemeC = new Compartment();
   private prefs: EditorPrefs = { fontFamily: 'monospace', fontSize: 13, tabSize: 4, softWrap: false };
   private scheme: SchemeId = 'goi-dark';
@@ -179,6 +180,7 @@ export class EditorManager {
           this.fontC.reconfigure(fontExtension(p)),
           this.tabC.reconfigure(tabExtension(p)),
           this.wrapC.reconfigure(wrapExtension(p)),
+          this.matchC.reconfigure(matchExtension(p)),
         ],
       }),
     );
@@ -282,6 +284,7 @@ export class EditorManager {
         this.fontC.of(fontExtension(this.prefs)),
         this.tabC.of(tabExtension(this.prefs)),
         this.wrapC.of(wrapExtension(this.prefs)),
+        this.matchC.of(matchExtension(this.prefs)),
         this.schemeC.of(schemeExtension(this.scheme)),
         EditorState.readOnly.of(buf.readOnly),
         EditorView.editable.of(!buf.readOnly),

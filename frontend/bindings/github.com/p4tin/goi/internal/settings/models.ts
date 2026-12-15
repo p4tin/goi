@@ -39,6 +39,7 @@ export interface Editor {
     "fontSize": number;
     "tabSize": number;
     "softWrap": boolean;
+    "highlightMatches": boolean;
     "maxHighlightSizeKB": number;
     "maxOpenSizeKB": number;
 }

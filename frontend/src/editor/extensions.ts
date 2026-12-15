@@ -70,7 +70,6 @@ export function baseExtensions(): Extension[] {
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
-    highlightSelectionMatches(),
     search({ top: true }),
     keymap.of([
       ...closeBracketsKeymap,
@@ -89,6 +88,7 @@ export interface EditorPrefs {
   fontSize: number;
   tabSize: number;
   softWrap: boolean;
+  highlightMatches?: boolean;
 }
 
 export function fontExtension(p: EditorPrefs): Extension {
@@ -100,6 +100,11 @@ export function fontExtension(p: EditorPrefs): Extension {
 
 export function tabExtension(p: EditorPrefs): Extension {
   return [EditorState.tabSize.of(p.tabSize), indentUnit.of(' '.repeat(Math.max(1, p.tabSize)))];
+}
+
+/** Marks other occurrences of the selected text (default on). */
+export function matchExtension(p: EditorPrefs): Extension {
+  return p.highlightMatches === false ? [] : highlightSelectionMatches();
 }
 
 export function wrapExtension(p: EditorPrefs): Extension {

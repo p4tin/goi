@@ -9,6 +9,7 @@ fontFamily = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 fontSize = 13
 tabSize = 4
 softWrap = false
+highlightMatches = true    # mark other occurrences of the selected text
 maxHighlightSizeKB = 2500   # larger files open without highlighting
 maxOpenSizeKB = 20000       # larger files open read-only
 

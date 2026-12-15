@@ -43,6 +43,7 @@ type Editor struct {
 	FontSize           int    `toml:"fontSize" json:"fontSize"`
 	TabSize            int    `toml:"tabSize" json:"tabSize"`
 	SoftWrap           bool   `toml:"softWrap" json:"softWrap"`
+	HighlightMatches   bool   `toml:"highlightMatches" json:"highlightMatches"`
 	MaxHighlightSizeKB int    `toml:"maxHighlightSizeKB" json:"maxHighlightSizeKB"`
 	MaxOpenSizeKB      int    `toml:"maxOpenSizeKB" json:"maxOpenSizeKB"`
 }
