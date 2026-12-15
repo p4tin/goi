@@ -64,6 +64,7 @@ export function installEditor(wb: Workbench): void {
       fontSize: s.editor.fontSize,
       tabSize: s.editor.tabSize,
       softWrap: s.editor.softWrap,
+      highlightMatches: s.editor.highlightMatches,
     });
     m.setScheme(resolveScheme(s.ui.scheme, resolvedTheme()));
   });

@@ -49,6 +49,7 @@ export const schema: SettingDescriptor[] = [
   { key: 'editor.fontSize', title: 'Font Size', section: 'Editor', description: 'Editor font size in pixels.', type: 'int', min: 8, max: 40, layers: both },
   { key: 'editor.tabSize', title: 'Tab Size', section: 'Editor', description: 'Width of a tab, in columns.', type: 'int', min: 1, max: 16, layers: both },
   { key: 'editor.softWrap', title: 'Soft Wrap', section: 'Editor', description: 'Wrap long lines to the window width.', type: 'bool', layers: both },
+  { key: 'editor.highlightMatches', title: 'Highlight Selection Matches', section: 'Editor', description: 'Mark other occurrences of the selected text.', type: 'bool', layers: both },
   {
     key: 'editor.maxHighlightSizeKB',
     title: 'Highlighting Size Limit (KB)',

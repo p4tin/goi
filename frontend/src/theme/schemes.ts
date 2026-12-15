@@ -63,6 +63,8 @@ export function schemeExtension(id: SchemeId): Extension {
       '.cm-gutters': { backgroundColor: e.gutterBg, color: e.gutterFg, border: 'none' },
       '.cm-activeLineGutter': { backgroundColor: e.lineHighlight, color: e.fg },
       '&.cm-focused .cm-matchingBracket': { backgroundColor: e.matchBracket },
+      // Other occurrences of the selection: a dimmer tint than the selection itself.
+      '.cm-selectionMatch, .cm-selectionMatch.cm-selectionMatch': { backgroundColor: `${e.selection}66` },
       '.cm-searchMatch': { backgroundColor: e.matchBracket },
     },
     { dark: s.dark },
